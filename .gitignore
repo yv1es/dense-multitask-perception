@@ -1,0 +1,10 @@
+.pixi/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+data/
+runs/
+outputs/
+lightning_logs/
+*.ckpt
+*.mp4
