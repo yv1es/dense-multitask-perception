@@ -1,0 +1,67 @@
+import torch
+import torch.nn.functional as F
+from torch import nn
+
+from .layers import ASPP, ResNetEncoder, SkipDecoder, encoder_channels
+
+SEMSEG = "semseg"
+DEPTH = "depth"
+DEPTH_RANGE_M = (0.1, 300.0)
+
+
+def upsample_to(x, size):
+    return F.interpolate(x, size=size, mode="bilinear", align_corners=False)
+
+
+def log_depth_to_meters(log_depth):
+    return log_depth.exp().clamp(*DEPTH_RANGE_M)
+
+
+class DenseModel(nn.Module):
+    """Base: shared ResNet encoder, subclasses map the feature pyramid to {task: prediction}."""
+
+    def __init__(self, outputs, encoder="resnet18", pretrained=False):
+        super().__init__()
+        self.outputs = dict(outputs)
+        self.encoder = ResNetEncoder(encoder, pretrained)
+        self.bottleneck_ch, self.skip_ch = encoder_channels(encoder)
+
+    def forward(self, rgb):
+        pyramid = self.encoder(rgb)
+        bottleneck = pyramid[max(pyramid)]
+        predictions = self.decode(bottleneck, pyramid[4])
+        return {task: upsample_to(pred, rgb.shape[-2:]) for task, pred in predictions.items()}
+
+    def decode(self, bottleneck, skip_4x):
+        raise NotImplementedError
+
+
+class DeepLabV3Plus(DenseModel):
+    """One ASPP + decoder; all task channels are predicted by a single 1x1 conv."""
+
+    def __init__(self, outputs, encoder="resnet18", pretrained=False, **_):
+        super().__init__(outputs, encoder, pretrained)
+        self.aspp = ASPP(self.bottleneck_ch, 256)
+        self.decoder = SkipDecoder(256, self.skip_ch, 256)
+        self.predict = nn.Conv2d(256, sum(self.outputs.values()), 1)
+
+    def decode(self, bottleneck, skip_4x):
+        stacked = self.predict(self.decoder(self.aspp(bottleneck), skip_4x))
+        chunks = torch.split(stacked, list(self.outputs.values()), dim=1)
+        out = dict(zip(self.outputs, chunks))
+        if DEPTH in out:
+            out[DEPTH] = log_depth_to_meters(out[DEPTH])
+        return out
+
+
+MODELS = {
+    "deeplabv3p": DeepLabV3Plus,
+}
+TASKS_OF = {}
+
+
+def build_model(name, tasks, num_classes, **kwargs):
+    if name in TASKS_OF and tuple(tasks) != TASKS_OF[name]:
+        raise ValueError(f"model '{name}' needs tasks {list(TASKS_OF[name])}, got {list(tasks)}")
+    outputs = {task: num_classes if task == SEMSEG else 1 for task in tasks}
+    return MODELS[name](outputs, **kwargs)
