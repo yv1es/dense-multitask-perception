@@ -78,3 +78,39 @@ class ResNetEncoder(nn.Module):
             assert width % x.shape[-1] == 0, "input size must be divisible by the encoder stride"
             pyramid[width // x.shape[-1]] = x
         return pyramid
+
+
+def conv_bn_relu(in_ch, out_ch, kernel_size=1, dilation=1):
+    padding = dilation * (kernel_size // 2)
+    return nn.Sequential(
+        nn.Conv2d(in_ch, out_ch, kernel_size, padding=padding, dilation=dilation, bias=False),
+        nn.BatchNorm2d(out_ch),
+        nn.ReLU(inplace=True),
+    )
+
+
+class ASPP(nn.Module):
+    def __init__(self, in_ch, out_ch=256, rates=(6, 12, 18)):
+        super().__init__()
+        self.branches = nn.ModuleList(
+            [conv_bn_relu(in_ch, out_ch, 1)] + [conv_bn_relu(in_ch, out_ch, 3, rate) for rate in rates]
+        )
+        self.image_pool = nn.Sequential(nn.AdaptiveAvgPool2d(1), conv_bn_relu(in_ch, out_ch, 1))
+        self.project = conv_bn_relu(out_ch * (len(rates) + 2), out_ch, 1)
+
+    def forward(self, x):
+        pooled = F.interpolate(self.image_pool(x), size=x.shape[-2:], mode="bilinear", align_corners=False)
+        return self.project(torch.cat([branch(x) for branch in self.branches] + [pooled], dim=1))
+
+
+class SkipDecoder(nn.Module):
+    """DeepLabv3+ decoder: upsample bottleneck to stride 4 and fuse with the stride-4 skip."""
+
+    def __init__(self, bottleneck_ch, skip_ch, out_ch):
+        super().__init__()
+        self.skip_proj = conv_bn_relu(skip_ch, skip_ch, 1)
+        self.fuse = conv_bn_relu(bottleneck_ch + skip_ch, out_ch, 3)
+
+    def forward(self, bottleneck, skip):
+        up = F.interpolate(bottleneck, size=skip.shape[-2:], mode="bilinear", align_corners=False)
+        return self.fuse(torch.cat([up, self.skip_proj(skip)], dim=1))
