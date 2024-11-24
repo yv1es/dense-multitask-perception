@@ -1,4 +1,5 @@
 import json
+import random
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -83,10 +84,38 @@ def read_camera(path):
     return camera["extrinsic"]["baseline"], camera["intrinsic"]["fx"]
 
 
+@dataclass
+class Augmentation:
+    crop_size: tuple = (256, 512)
+    scale_range: tuple = (0.75, 1.5)
+    hflip: bool = True
+
+
 def resize(x, size, mode):
     """Resize a CxHxW tensor; labels and depth must use 'nearest'."""
     kwargs = {"align_corners": False} if mode == "bilinear" else {}
     return F.interpolate(x[None].float(), size=size, mode=mode, **kwargs)[0]
+
+
+def augment(sample, aug):
+    rgb, semseg, depth = sample["rgb"], sample.get("semseg"), sample.get("depth")
+    H, W = rgb.shape[-2:]
+    scale = random.uniform(*aug.scale_range)
+    crop_h, crop_w = aug.crop_size
+    size = (max(crop_h, round(H * scale)), max(crop_w, round(W * scale)))
+    top, left = random.randint(0, size[0] - crop_h), random.randint(0, size[1] - crop_w)
+    flip = aug.hflip and random.random() < 0.5
+
+    def apply(x, mode):
+        x = resize(x, size, mode)[:, top : top + crop_h, left : left + crop_w]
+        return x.flip(-1) if flip else x
+
+    out = dict(sample, rgb=apply(rgb, "bilinear"))
+    if semseg is not None:
+        out["semseg"] = apply(semseg[None], "nearest")[0].long()
+    if depth is not None:
+        out["depth"] = apply(depth, "nearest")
+    return out
 
 
 class CityscapesDepthSeg(Dataset):
@@ -141,4 +170,6 @@ class CityscapesDepthSeg(Dataset):
                 sample["semseg"] = resize(sample["semseg"][None], self.image_size, "nearest")[0].long()
             if "depth" in sample:
                 sample["depth"] = resize(sample["depth"], self.image_size, "nearest")
+        if self.augmentation is not None:
+            sample = augment(sample, self.augmentation)
         return sample
