@@ -1,0 +1,40 @@
+tasks: [semseg, depth]
+
+model:
+  name: deeplabv3p          # deeplabv3p | deeplabv3p_multitask | adaptive_depth | hybrid | multitask_transformer
+  encoder: resnet18       # resnet18 | resnet34 | resnet50 | resnet101
+  pretrained: true        # ImageNet weights for the encoder
+  num_bins: 256           # adaptive depth bins (perfect square)
+  num_heads: 4
+  expansion: 4
+
+loss:
+  weights: {semseg: 0.5, depth: 0.5}
+  silog_gamma: 0.15
+
+data:
+  root: data/cityscapes
+  train_split: train
+  val_split: val
+  image_size: [256, 512]
+  crop_size: [256, 512]
+  scale_range: [0.75, 1.5]
+  hflip: true
+  batch_size: 16
+  workers: 4
+
+optim:
+  name: adam              # adam | sgd
+  lr: 1.0e-4
+  momentum: 0.9
+  weight_decay: 0.0
+  poly_power: 0.9
+
+trainer:
+  max_epochs: 30
+  accelerator: auto
+  precision: 32-true
+  out_dir: runs
+  run_name: null
+  fast_dev_run: false
+  seed: 0
