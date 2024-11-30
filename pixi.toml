@@ -38,3 +38,4 @@ cuda = { features = ["cuda"] }
 
 [tasks]
 test = "pytest -q tests"
+train = "python -m dense_perception.train"
