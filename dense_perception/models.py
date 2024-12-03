@@ -54,8 +54,28 @@ class DeepLabV3Plus(DenseModel):
         return out
 
 
+class DeepLabV3PlusMultiTask(DenseModel):
+    """Shared encoder, a separate ASPP + decoder per task."""
+
+    def __init__(self, outputs, encoder="resnet18", pretrained=False, **_):
+        super().__init__(outputs, encoder, pretrained)
+        self.aspp = nn.ModuleDict({task: ASPP(self.bottleneck_ch, 256) for task in self.outputs})
+        self.decoder = nn.ModuleDict({task: SkipDecoder(256, self.skip_ch, 256) for task in self.outputs})
+        self.predict = nn.ModuleDict({task: nn.Conv2d(256, ch, 1) for task, ch in self.outputs.items()})
+
+    def decode(self, bottleneck, skip_4x):
+        out = {}
+        for task in self.outputs:
+            features = self.decoder[task](self.aspp[task](bottleneck), skip_4x)
+            out[task] = self.predict[task](features)
+        if DEPTH in out:
+            out[DEPTH] = log_depth_to_meters(out[DEPTH])
+        return out
+
+
 MODELS = {
     "deeplabv3p": DeepLabV3Plus,
+    "deeplabv3p_multitask": DeepLabV3PlusMultiTask,
 }
 TASKS_OF = {}
 

@@ -27,3 +27,9 @@ def test_forward_backward(name):
 def test_deeplab_task_subsets(tasks):
     out = build_model("deeplabv3p", tasks, 19, **SMALL)(torch.randn(2, 3, 64, 64))
     assert set(out) == set(tasks)
+
+
+def test_bottleneck_encoder():
+    model = build_model("deeplabv3p_multitask", ("semseg", "depth"), 19, encoder="resnet50", pretrained=False)
+    out = model(torch.randn(2, 3, 64, 64))
+    assert out["semseg"].shape == (2, 19, 64, 64)
