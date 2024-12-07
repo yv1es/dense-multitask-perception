@@ -2,7 +2,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from .layers import ASPP, ResNetEncoder, SkipDecoder, encoder_channels
+from .layers import ASPP, AdaptiveBinsHead, ResNetEncoder, SkipDecoder, encoder_channels
 
 SEMSEG = "semseg"
 DEPTH = "depth"
@@ -73,11 +73,25 @@ class DeepLabV3PlusMultiTask(DenseModel):
         return out
 
 
+class AdaptiveDepth(DenseModel):
+    """Depth only: decoder features -> transformer over latent tokens -> image-adaptive depth bins."""
+
+    def __init__(self, outputs, encoder="resnet18", pretrained=False, num_bins=256, num_heads=4, expansion=4, **_):
+        assert set(outputs) == {DEPTH}, "AdaptiveDepth predicts depth only"
+        super().__init__(outputs, encoder, pretrained)
+        self.decoder = SkipDecoder(self.bottleneck_ch, self.skip_ch, 256)
+        self.bins = AdaptiveBinsHead(256, num_bins, num_heads, expansion)
+
+    def decode(self, bottleneck, skip_4x):
+        return {DEPTH: self.bins(self.decoder(bottleneck, skip_4x))}
+
+
 MODELS = {
     "deeplabv3p": DeepLabV3Plus,
     "deeplabv3p_multitask": DeepLabV3PlusMultiTask,
+    "adaptive_depth": AdaptiveDepth,
 }
-TASKS_OF = {}
+TASKS_OF = {"adaptive_depth": (DEPTH,)}
 
 
 def build_model(name, tasks, num_classes, **kwargs):

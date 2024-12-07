@@ -171,3 +171,21 @@ class LatentGrid(nn.Module):
     def forward(self, features):
         pooled = F.interpolate(features, size=(self.edge, self.edge), mode="bilinear", align_corners=False)
         return pooled.flatten(2).transpose(1, 2)
+
+
+class AdaptiveBinsHead(nn.Module):
+    """Image-adaptive depth bins: latent tokens become bin centers, pixels softly assign to them."""
+
+    def __init__(self, dim=256, num_bins=256, num_heads=4, expansion=4, depth=3):
+        super().__init__()
+        self.query_conv = nn.Conv2d(dim, dim, 3, padding=1)
+        self.latents = LatentGrid(num_bins)
+        self.blocks = nn.Sequential(*[TransformerBlock(dim, num_heads, expansion) for _ in range(depth)])
+        self.bin_value = nn.Linear(dim, 1)
+
+    def forward(self, features):
+        queries = self.query_conv(features)
+        latents = self.blocks(self.latents(features))
+        bin_centers = self.bin_value(latents).unsqueeze(-1)  # (B, N, 1, 1)
+        assignment = torch.softmax(torch.einsum("bchw,bnc->bnhw", queries, latents), dim=1)
+        return (assignment * bin_centers).sum(dim=1, keepdim=True)
