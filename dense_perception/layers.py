@@ -114,3 +114,60 @@ class SkipDecoder(nn.Module):
     def forward(self, bottleneck, skip):
         up = F.interpolate(bottleneck, size=skip.shape[-2:], mode="bilinear", align_corners=False)
         return self.fuse(torch.cat([up, self.skip_proj(skip)], dim=1))
+
+
+class SelfAttention(nn.Module):
+    def __init__(self, dim, num_heads=4):
+        super().__init__()
+        assert dim % num_heads == 0, "dim must be divisible by num_heads"
+        self.num_heads = num_heads
+        self.head_dim = dim // num_heads
+        self.norm = nn.LayerNorm(dim)
+        self.to_q = nn.Linear(dim, dim)
+        self.to_k = nn.Linear(dim, dim)
+        self.to_v = nn.Linear(dim, dim)
+        self.to_out = nn.Linear(dim, dim)
+
+    def forward(self, tokens, pos_embed=None):
+        B, N, C = tokens.shape
+        x = self.norm(tokens)
+        q, k, v = self.to_q(x), self.to_k(x), self.to_v(x)
+        if pos_embed is not None:
+            q = q + pos_embed
+        q, k, v = (t.view(B, N, self.num_heads, self.head_dim).transpose(1, 2) for t in (q, k, v))
+        weights = torch.softmax(q @ k.transpose(-2, -1) / self.head_dim**0.5, dim=-1)
+        out = (weights @ v).transpose(1, 2).reshape(B, N, C)
+        return self.to_out(out)
+
+
+class MLP(nn.Sequential):
+    def __init__(self, dim, expansion=4):
+        hidden = int(dim * expansion)
+        super().__init__(nn.LayerNorm(dim), nn.Linear(dim, hidden), nn.GELU(), nn.Linear(hidden, dim))
+
+
+class TransformerBlock(nn.Module):
+    """Pre-norm transformer block over (B, N, C) tokens."""
+
+    def __init__(self, dim, num_heads=4, expansion=4):
+        super().__init__()
+        self.attn = SelfAttention(dim, num_heads)
+        self.mlp = MLP(dim, expansion)
+
+    def forward(self, tokens, pos_embed=None):
+        tokens = tokens + self.attn(tokens, pos_embed)
+        return tokens + self.mlp(tokens)
+
+
+class LatentGrid(nn.Module):
+    """Pools a feature map to a sqrt(N) x sqrt(N) grid and flattens it into N latent tokens."""
+
+    def __init__(self, num_latents=256):
+        super().__init__()
+        edge = round(num_latents**0.5)
+        assert edge * edge == num_latents, "num_latents must be a perfect square, e.g. 256"
+        self.edge = edge
+
+    def forward(self, features):
+        pooled = F.interpolate(features, size=(self.edge, self.edge), mode="bilinear", align_corners=False)
+        return pooled.flatten(2).transpose(1, 2)
