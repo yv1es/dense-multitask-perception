@@ -1,7 +1,7 @@
 tasks: [semseg, depth]
 
 model:
-  name: deeplabv3p          # deeplabv3p | deeplabv3p_multitask | adaptive_depth | hybrid | multitask_transformer
+  name: hybrid            # deeplabv3p | deeplabv3p_multitask | adaptive_depth | hybrid | multitask_transformer
   encoder: resnet18       # resnet18 | resnet34 | resnet50 | resnet101
   pretrained: true        # ImageNet weights for the encoder
   num_bins: 256           # adaptive depth bins (perfect square)

@@ -2,7 +2,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from .layers import ASPP, AdaptiveBinsHead, ResNetEncoder, SkipDecoder, encoder_channels
+from .layers import ASPP, AdaptiveBinsHead, ResNetEncoder, SkipDecoder, conv_bn_relu, encoder_channels
 
 SEMSEG = "semseg"
 DEPTH = "depth"
@@ -86,12 +86,28 @@ class AdaptiveDepth(DenseModel):
         return {DEPTH: self.bins(self.decoder(bottleneck, skip_4x))}
 
 
+class Hybrid(DenseModel):
+    """Shared ASPP + decoder; convolutional segmentation head next to an adaptive-bins depth head."""
+
+    def __init__(self, outputs, encoder="resnet18", pretrained=False, num_bins=256, num_heads=4, expansion=4, **_):
+        super().__init__(outputs, encoder, pretrained)
+        self.aspp = ASPP(self.bottleneck_ch, 256)
+        self.decoder = SkipDecoder(256, self.skip_ch, 256)
+        self.semseg_head = nn.Sequential(conv_bn_relu(256, 256, 3), nn.Conv2d(256, self.outputs[SEMSEG], 1))
+        self.depth_head = AdaptiveBinsHead(256, num_bins, num_heads, expansion)
+
+    def decode(self, bottleneck, skip_4x):
+        features = self.decoder(self.aspp(bottleneck), skip_4x)
+        return {SEMSEG: self.semseg_head(features), DEPTH: self.depth_head(features)}
+
+
 MODELS = {
     "deeplabv3p": DeepLabV3Plus,
     "deeplabv3p_multitask": DeepLabV3PlusMultiTask,
     "adaptive_depth": AdaptiveDepth,
+    "hybrid": Hybrid,
 }
-TASKS_OF = {"adaptive_depth": (DEPTH,)}
+TASKS_OF = {"adaptive_depth": (DEPTH,), "hybrid": (SEMSEG, DEPTH)}
 
 
 def build_model(name, tasks, num_classes, **kwargs):

@@ -33,3 +33,8 @@ def test_bottleneck_encoder():
     model = build_model("deeplabv3p_multitask", ("semseg", "depth"), 19, encoder="resnet50", pretrained=False)
     out = model(torch.randn(2, 3, 64, 64))
     assert out["semseg"].shape == (2, 19, 64, 64)
+
+
+def test_task_mismatch_rejected():
+    with pytest.raises(ValueError):
+        build_model("hybrid", ("semseg",), 19, **SMALL)
