@@ -2,7 +2,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from .layers import ASPP, AdaptiveBinsHead, ResNetEncoder, SkipDecoder, conv_bn_relu, encoder_channels
+from .layers import ASPP, AdaptiveBinsHead, LatentGrid, ResNetEncoder, SkipDecoder, TransformerBlock, conv_bn_relu, encoder_channels
 
 SEMSEG = "semseg"
 DEPTH = "depth"
@@ -101,13 +101,45 @@ class Hybrid(DenseModel):
         return {SEMSEG: self.semseg_head(features), DEPTH: self.depth_head(features)}
 
 
+class MultiTaskTransformer(DenseModel):
+    """Shared latent tokens, one transformer per task; pixel-latent similarity drives both heads."""
+
+    def __init__(self, outputs, encoder="resnet18", pretrained=False, num_bins=256, num_heads=4, expansion=4, **_):
+        super().__init__(outputs, encoder, pretrained)
+        dim = 256
+        self.decoder = SkipDecoder(self.bottleneck_ch, self.skip_ch, dim)
+        self.latents = LatentGrid(num_bins)
+        self.query_conv = nn.ModuleDict({task: nn.Conv2d(dim, dim, 3, padding=1) for task in self.outputs})
+        self.blocks = nn.ModuleDict(
+            {task: nn.Sequential(*[TransformerBlock(dim, num_heads, expansion) for _ in range(3)]) for task in self.outputs}
+        )
+        self.bin_value = nn.Linear(dim, 1)
+        self.semseg_from_similarity = nn.Conv2d(num_bins, self.outputs[SEMSEG], 3, padding=1)
+
+    def decode(self, bottleneck, skip_4x):
+        features = self.decoder(bottleneck, skip_4x)
+        shared_latents = self.latents(features)
+        out = {}
+        for task in self.outputs:
+            queries = self.query_conv[task](features)
+            latents = self.blocks[task](shared_latents)
+            similarity = torch.einsum("bchw,bnc->bnhw", queries, latents)
+            if task == DEPTH:
+                bin_centers = self.bin_value(latents).unsqueeze(-1)
+                out[task] = (similarity.softmax(dim=1) * bin_centers).sum(dim=1, keepdim=True)
+            else:
+                out[task] = self.semseg_from_similarity(similarity)
+        return out
+
+
 MODELS = {
     "deeplabv3p": DeepLabV3Plus,
     "deeplabv3p_multitask": DeepLabV3PlusMultiTask,
     "adaptive_depth": AdaptiveDepth,
     "hybrid": Hybrid,
+    "multitask_transformer": MultiTaskTransformer,
 }
-TASKS_OF = {"adaptive_depth": (DEPTH,), "hybrid": (SEMSEG, DEPTH)}
+TASKS_OF = {"adaptive_depth": (DEPTH,), "hybrid": (SEMSEG, DEPTH), "multitask_transformer": (SEMSEG, DEPTH)}
 
 
 def build_model(name, tasks, num_classes, **kwargs):
