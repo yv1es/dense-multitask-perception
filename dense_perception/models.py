@@ -125,7 +125,7 @@ class MultiTaskTransformer(DenseModel):
             latents = self.blocks[task](shared_latents)
             similarity = torch.einsum("bchw,bnc->bnhw", queries, latents)
             if task == DEPTH:
-                bin_centers = self.bin_value(latents).unsqueeze(-1)
+                bin_centers = F.softplus(self.bin_value(latents)).unsqueeze(-1)
                 out[task] = (similarity.softmax(dim=1) * bin_centers).sum(dim=1, keepdim=True)
             else:
                 out[task] = self.semseg_from_similarity(similarity)

@@ -17,6 +17,7 @@ def test_forward_backward(name):
         assert out["semseg"].shape == (2, 19, 64, 128)
     if "depth" in out:
         assert out["depth"].shape == (2, 1, 64, 128)
+        assert (out["depth"] > 0).all()
     sum(v.float().mean() for v in out.values()).backward()
     grads = [p.grad for p in model.parameters()]
     assert all(g is not None and torch.isfinite(g).all() for g in grads)

@@ -186,6 +186,6 @@ class AdaptiveBinsHead(nn.Module):
     def forward(self, features):
         queries = self.query_conv(features)
         latents = self.blocks(self.latents(features))
-        bin_centers = self.bin_value(latents).unsqueeze(-1)  # (B, N, 1, 1)
+        bin_centers = F.softplus(self.bin_value(latents)).unsqueeze(-1)  # (B, N, 1, 1), positive meters
         assignment = torch.softmax(torch.einsum("bchw,bnc->bnhw", queries, latents), dim=1)
         return (assignment * bin_centers).sum(dim=1, keepdim=True)
