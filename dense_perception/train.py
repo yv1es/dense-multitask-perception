@@ -7,7 +7,7 @@ from lightning.pytorch.loggers import CSVLogger
 from omegaconf import OmegaConf
 from torch.utils.data import DataLoader
 
-from .data import Augmentation, CityscapesDepthSeg
+from .data import Augmentation, CityscapesDepthSeg, RandomTensorDataset
 from .module import DensePerceptionModule
 
 DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "configs" / "default.yaml"
@@ -25,6 +25,8 @@ def load_config(argv):
 
 def make_datasets(cfg):
     d = cfg.data
+    if d.random_tensors:
+        return RandomTensorDataset(8, d.image_size, cfg.tasks), RandomTensorDataset(4, d.image_size, cfg.tasks)
     aug = Augmentation(tuple(d.crop_size), tuple(d.scale_range), d.hflip)
     train = CityscapesDepthSeg(d.root, d.train_split, d.image_size, aug, cfg.tasks)
     val = CityscapesDepthSeg(d.root, d.val_split, d.image_size, None, cfg.tasks)

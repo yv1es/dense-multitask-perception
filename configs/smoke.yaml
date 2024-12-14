@@ -1,0 +1,12 @@
+model:
+  encoder: resnet18
+  pretrained: false
+  num_bins: 16
+data:
+  random_tensors: true
+  image_size: [64, 128]
+  batch_size: 2
+  workers: 0
+trainer:
+  accelerator: cpu
+  fast_dev_run: 2

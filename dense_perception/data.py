@@ -173,3 +173,25 @@ class CityscapesDepthSeg(Dataset):
         if self.augmentation is not None:
             sample = augment(sample, self.augmentation)
         return sample
+
+
+class RandomTensorDataset(Dataset):
+    """Random inputs and labels with the same layout as CityscapesDepthSeg; only for wiring checks."""
+
+    def __init__(self, length=8, image_size=(64, 128), tasks=("semseg", "depth")):
+        self.length = length
+        self.image_size = tuple(image_size)
+        self.tasks = tuple(tasks)
+
+    def __len__(self):
+        return self.length
+
+    def __getitem__(self, index):
+        g = torch.Generator().manual_seed(index)
+        H, W = self.image_size
+        sample = {"rgb": torch.randn(3, H, W, generator=g), "index": index}
+        if "semseg" in self.tasks:
+            sample["semseg"] = torch.randint(0, NUM_CLASSES, (H, W), generator=g)
+        if "depth" in self.tasks:
+            sample["depth"] = torch.rand(1, H, W, generator=g) * 80 + 1
+        return sample
