@@ -195,3 +195,20 @@ class RandomTensorDataset(Dataset):
         if "depth" in self.tasks:
             sample["depth"] = torch.rand(1, H, W, generator=g) * 80 + 1
         return sample
+
+
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg"}
+
+
+def list_frames(source):
+    """A directory (sorted, recursive) or a glob pattern -> list of image paths."""
+    path = Path(source)
+    if path.is_dir():
+        frames = sorted(p for p in path.rglob("*") if p.suffix.lower() in IMAGE_SUFFIXES)
+    elif path.is_file():
+        frames = [path]
+    else:
+        frames = sorted(Path().glob(source)) if not path.is_absolute() else sorted(Path("/").glob(str(path)[1:]))
+    if not frames:
+        raise FileNotFoundError(f"no frames found at {source}")
+    return frames

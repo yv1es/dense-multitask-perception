@@ -1,13 +1,30 @@
 import numpy as np
 import pytest
+import torch
+from PIL import Image
 
-from dense_perception import train
+from dense_perception import infer, train
 from dense_perception.vis import colorize_depth, compose_panel, has_ffmpeg, write_gif, write_video
 
 
 def test_train_wiring_on_random_tensors(tmp_path):
     trainer = train.main(["configs/smoke.yaml", f"trainer.out_dir={tmp_path}"])
     assert trainer.state.finished
+
+
+def test_infer_roundtrip(tmp_path):
+    cfg = train.load_config(["configs/smoke.yaml"])
+    module = infer.DensePerceptionModule(cfg)
+    ckpt = tmp_path / "model.ckpt"
+    torch.save({"hyper_parameters": module.hparams, "state_dict": module.state_dict()}, ckpt)
+    frames = tmp_path / "frames"
+    frames.mkdir()
+    for i in range(3):
+        Image.fromarray(np.random.randint(0, 255, (80, 160, 3), np.uint8)).save(frames / f"{i}.png")
+    infer.main(["--checkpoint", str(ckpt), "--input", str(frames), "--out", str(tmp_path / "panels"), "--device", "cpu"])
+    panels = sorted((tmp_path / "panels").glob("*.png"))
+    assert len(panels) == 3
+    assert Image.open(panels[0]).size[0] > 3 * 128
 
 
 def test_colorize_depth_marks_invalid_black():

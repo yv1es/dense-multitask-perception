@@ -40,3 +40,4 @@ cuda = { features = ["cuda"] }
 test = "pytest -q tests"
 train = "python -m dense_perception.train"
 train-check = "python -m dense_perception.train configs/smoke.yaml"
+infer = "python -m dense_perception.infer"

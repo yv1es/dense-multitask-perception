@@ -4,7 +4,7 @@ import numpy as np
 import torch
 from PIL import Image
 
-from dense_perception.data import Augmentation, CityscapesDepthSeg, RandomTensorDataset, disparity_to_depth
+from dense_perception.data import Augmentation, CityscapesDepthSeg, RandomTensorDataset, disparity_to_depth, list_frames
 
 
 def write_fake_cityscapes(root, split="val", city="aachen", frames=2, size=(64, 128)):
@@ -54,3 +54,8 @@ def test_augmentation_shapes(tmp_path):
 def test_random_tensor_dataset():
     s = RandomTensorDataset(2, (16, 32))[1]
     assert s["rgb"].shape == (3, 16, 32) and s["depth"].min() > 0
+
+
+def test_list_frames(tmp_path):
+    write_fake_cityscapes(tmp_path, frames=3)
+    assert len(list_frames(tmp_path / "leftImg8bit")) == 3
