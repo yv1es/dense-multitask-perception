@@ -79,6 +79,26 @@ pixi run infer --checkpoint runs/hybrid_semseg_depth/version_0/checkpoints/last.
 Writes one RGB | segmentation overlay | depth colormap panel per frame and, optionally, an mp4 and a
 looping GIF of the sequence.
 
+## Results
+
+Validation numbers from the original training runs, on a held-out 2,500-image split of synthetic street
+scenes in Cityscapes label format (19 classes), ResNet-18 encoder, ImageNet init. mIoU in percent;
+SI-log is `100 * sqrt(mean(d^2) - mean(d)^2)` with `d = log(gt) - log(pred)`, averaged over images.
+
+| model | mIoU (%) ↑ | SI-log ↓ |
+| --- | ---: | ---: |
+| DeepLabv3+ baseline, segmentation only | 76.95 | |
+| + dilated last encoder stage | 83.75 | |
+| + ASPP (rates 6/12/18) and skip decoder | 85.46 | |
+| `deeplabv3p`, joint segmentation + depth | 85.36 | 17.98 |
+| `deeplabv3p_multitask` | **85.71** | 17.75 |
+| `adaptive_depth`, depth only | | 16.71 |
+| `hybrid` | 84.60 | **16.31** |
+
+The adaptive-bins head gives the clearest gain on depth; the hybrid keeps segmentation within about a
+point of the best model while having the lowest depth error. These runs predate the port to this
+codebase (current PyTorch / Lightning, small head cleanups), so no checkpoint here reproduces them yet.
+
 ## Layout
 
 ```
