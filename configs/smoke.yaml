@@ -1,3 +1,4 @@
+# tiny CPU run on random tensors: exercises the training loop, not a model
 model:
   encoder: resnet18
   pretrained: false

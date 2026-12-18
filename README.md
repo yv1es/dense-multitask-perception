@@ -38,7 +38,8 @@ pixi install -e cuda    # CUDA 12 build of PyTorch (Linux)
 
 ```bash
 pixi run test           # forward/backward for every model, loss + metric unit tests, data loader, panels
-pixi run train-check    # two training steps on random tensors, checks the whole loop without data
+pixi run train-check    # two training steps on random tensors: checks the loop, trains nothing
+pixi run diagram        # redraw media/architecture.png
 ```
 
 ## Data
@@ -113,6 +114,8 @@ dense_perception/
   infer.py      panels, mp4 and GIF from a checkpoint
   vis.py        colormaps, panel composition, ffmpeg encoding
   diagram.py    renders media/architecture.png
+configs/        default.yaml (full training setup), smoke.yaml (tiny CPU run on random tensors)
+tests/          models, losses and metrics, data loading, train/infer wiring
 ```
 
 Began as a course project and extended.
