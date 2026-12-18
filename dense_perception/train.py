@@ -50,6 +50,7 @@ def main(argv=None):
         accelerator=cfg.trainer.accelerator,
         precision=cfg.trainer.precision,
         fast_dev_run=cfg.trainer.fast_dev_run,
+        default_root_dir=cfg.trainer.out_dir,
         logger=logger,
         callbacks=[checkpoint, LearningRateMonitor("epoch")],
         log_every_n_steps=10,
